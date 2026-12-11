@@ -12,7 +12,11 @@ on:
 jobs:
   blackduck:
     name: Blackduck Scan
-    if: github.actor != 'dependabot[bot]'
+    # Secrets are not passed to fork PRs, so skip instead of failing with an empty token.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     environment: Codescans
     runs-on: ubuntu-latest
     timeout-minutes: 30

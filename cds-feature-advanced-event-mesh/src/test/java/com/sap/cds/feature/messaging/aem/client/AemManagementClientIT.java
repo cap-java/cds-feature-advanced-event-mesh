@@ -239,4 +239,113 @@ class AemManagementClientIT {
 
         mockServer.verify(request().withMethod("POST").withPath(queuesPath));
     }
+
+    @Test
+    void createQueue_configured_owner_and_permission_override_defaults() throws IOException {
+        String queuePath = "/SEMP/v2/config/msgVpns/test-vpn/queues/hardq";
+        String queuesPath = "/SEMP/v2/config/msgVpns/test-vpn/queues";
+
+        mockServer.when(request().withMethod("GET").withPath(queuePath))
+                .respond(response().withStatusCode(404).withReasonPhrase("Not Found"));
+        mockServer.when(request().withMethod("POST").withPath(queuesPath))
+                .respond(response().withStatusCode(200)
+                        .withContentType(MediaType.APPLICATION_JSON)
+                        .withBody("{}"));
+
+        client.createQueue("hardq", java.util.Map.of(
+                "owner", "app-client",
+                "permission", "no-access",
+                "queueName", "ignored"));
+
+        mockServer.verify(request().withMethod("POST").withPath(queuesPath)
+                .withBody(org.mockserver.model.JsonBody.json(
+                        "{\"queueName\":\"hardq\",\"owner\":\"app-client\",\"permission\":\"no-access\",\"ingressEnabled\":true,\"egressEnabled\":true}",
+                        MatchType.STRICT)));
+    }
+
+    @Test
+    void createQueue_warns_when_queue_is_not_restricted_to_owner() throws IOException {
+        stubQueueCreation("openq");
+
+        java.util.List<String> warnings = captureWarnings(() -> client.createQueue("openq", Collections.emptyMap()));
+
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains("'openq'"));
+        assertTrue(warnings.get(0).contains("'consume'"));
+    }
+
+    @Test
+    void createQueue_warns_when_owner_set_but_permission_still_open() throws IOException {
+        stubQueueCreation("ownedq");
+
+        java.util.List<String> warnings = captureWarnings(
+                () -> client.createQueue("ownedq", Map.of("owner", "app-client", "permission", "read-only")));
+
+        assertEquals(1, warnings.size());
+    }
+
+    @Test
+    void createQueue_does_not_warn_when_restricted_to_owner() throws IOException {
+        stubQueueCreation("safeq");
+
+        java.util.List<String> warnings = captureWarnings(
+                () -> client.createQueue("safeq", Map.of("owner", "app-client", "permission", "no-access")));
+
+        assertTrue(warnings.isEmpty());
+    }
+
+    @Test
+    void createQueue_does_not_warn_when_queue_already_exists() throws IOException {
+        mockServer.when(request().withMethod("GET").withPath("/SEMP/v2/config/msgVpns/test-vpn/queues/existingq"))
+                .respond(response().withStatusCode(200)
+                        .withContentType(MediaType.APPLICATION_JSON)
+                        .withBody("{\"data\":{}}"));
+
+        java.util.List<String> warnings = captureWarnings(
+                () -> client.createQueue("existingq", Collections.emptyMap()));
+
+        assertTrue(warnings.isEmpty());
+    }
+
+    private void stubQueueCreation(String queue) {
+        mockServer.when(request().withMethod("GET").withPath("/SEMP/v2/config/msgVpns/test-vpn/queues/" + queue))
+                .respond(response().withStatusCode(404).withReasonPhrase("Not Found"));
+        mockServer.when(request().withMethod("POST").withPath("/SEMP/v2/config/msgVpns/test-vpn/queues"))
+                .respond(response().withStatusCode(200)
+                        .withContentType(MediaType.APPLICATION_JSON)
+                        .withBody("{}"));
+    }
+
+    private interface IoAction {
+        void run() throws IOException;
+    }
+
+    private static java.util.List<String> captureWarnings(IoAction action) throws IOException {
+        java.util.List<String> warnings = new java.util.ArrayList<>();
+        org.apache.log4j.AppenderSkeleton appender = new org.apache.log4j.AppenderSkeleton() {
+            @Override
+            protected void append(org.apache.log4j.spi.LoggingEvent event) {
+                if (event.getLevel().equals(org.apache.log4j.Level.WARN)) {
+                    warnings.add(event.getRenderedMessage());
+                }
+            }
+
+            @Override
+            public void close() {
+            }
+
+            @Override
+            public boolean requiresLayout() {
+                return false;
+            }
+        };
+        org.apache.log4j.Logger logger = org.apache.log4j.Logger.getLogger(AemManagementClient.class);
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.removeAppender(appender);
+        }
+        return warnings;
+    }
 }

@@ -107,6 +107,32 @@ Additional configuration options for the messaging service are:
 | `cds.messaging.services.<key>.connection.properties.subaccountId`   | `String`  | If set to a subaccount ID, the plugin will call the validation service with that given value, default: `null`                                         |
 
 
+### Queue Access Control
+
+The plugin creates queues via the SEMP v2 API. Attributes configured under `cds.messaging.services.<key>.queue.config` are passed to the broker and take precedence over the plugin defaults. The `queueName` is always set by the plugin.
+
+By default, queues are created **without an owner** and with `permission: consume`. This means every client of the message VPN that its ACL profile allows to bind to the queue can consume the application's messages. The plugin logs a warning for each queue it creates without an `owner` and `permission: no-access`. Restrict access with:
+
+- per-client ACL profiles on the broker that deny connecting to foreign queues by default (recommended in all cases), and
+- an explicit queue owner with non-owner permission `no-access`:
+
+```yaml
+cds:
+  messaging:
+    services:
+      messaging:
+        kind: aem
+        queue:
+          config:
+            owner: <client-username of the application's consumer>
+            permission: no-access
+```
+
+`owner` must be the client-username the broker assigns to the application's AMQP connection, which is derived from the OAuth token according to the broker's OAuth profile. If it does not match, the application can no longer consume from its own queue. If a `deadMsgQueue` is configured, the dead message queue is created with the same `owner` and `permission`.
+
+Queues that already exist are not modified. Apply the change on the broker, or delete the queue so it is recreated.
+
+
 ## Support, Feedback, Contributing
 
 This project is open to feature requests/suggestions, bug reports etc. via [GitHub issues](https://github.com/cap-java/cds-feature-advanced-event-mesh/issues). Contribution and feedback are encouraged and always welcome. For more information about how to contribute, the project structure, as well as additional contribution information, see our [Contribution Guidelines](CONTRIBUTING.md).
