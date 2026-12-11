@@ -1,6 +1,8 @@
 package com.sap.cds.feature.messaging.aem.service;
 
 import static com.sap.cds.feature.messaging.aem.client.AemManagementClient.ATTR_DEAD_MSG_QUEUE;
+import static com.sap.cds.feature.messaging.aem.client.AemManagementClient.ATTR_OWNER;
+import static com.sap.cds.feature.messaging.aem.client.AemManagementClient.ATTR_PERMISSION;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.sap.cds.feature.messaging.aem.client.AemManagementClient;
@@ -18,7 +20,8 @@ import jakarta.jms.JMSException;
 import jakarta.jms.Message;
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.apache.qpid.jms.message.JmsBytesMessage;
@@ -140,10 +143,22 @@ public class AemMessagingService extends AbstractMessagingService {
     if (properties.containsKey(ATTR_DEAD_MSG_QUEUE)) {
       String dmQueue = (String) properties.get(ATTR_DEAD_MSG_QUEUE);
       if (managementClient.getQueue(dmQueue) == null) {
-        managementClient.createQueue(dmQueue, Collections.emptyMap());
+        managementClient.createQueue(dmQueue, accessControlProperties(properties));
       }
     }
     managementClient.createQueue(name, properties);
+  }
+
+  // The dead message queue holds the same event payloads as the main queue, so it must not be
+  // more accessible than the main queue.
+  private static Map<String, Object> accessControlProperties(Map<String, Object> properties) {
+    Map<String, Object> result = new HashMap<>();
+    for (String key : List.of(ATTR_OWNER, ATTR_PERMISSION)) {
+      if (properties.containsKey(key)) {
+        result.put(key, properties.get(key));
+      }
+    }
+    return result;
   }
 
   @Override

@@ -18,6 +18,8 @@ import org.slf4j.LoggerFactory;
 
 public class AemManagementClient extends RestClient {
   public static final String ATTR_DEAD_MSG_QUEUE = "deadMsgQueue";
+  public static final String ATTR_OWNER = "owner";
+  public static final String ATTR_PERMISSION = "permission";
   private static final Logger logger = LoggerFactory.getLogger(AemManagementClient.class);
   private static final String API_BASE = "/SEMP/v2/config/msgVpns/%s";
   private static final String API_QUEUE = API_BASE + "/queues";
@@ -25,10 +27,10 @@ public class AemManagementClient extends RestClient {
   private static final String API_QUEUE_NAME_SUBSCRIPTION = API_BASE + "/queues/%s/subscriptions";
   private static final String ATTR_EGRESS_ENABLED = "egressEnabled";
   private static final String ATTR_INGRESS_ENABLED = "ingressEnabled";
-  private static final String ATTR_PERMISSION = "permission";
   private static final String ATTR_QUEUE_NAME = "queueName";
   private static final String ATTR_SUBSCRIPTION_TOPIC = "subscriptionTopic";
   private static final String VAL_CONSUME = "consume";
+  private static final String VAL_NO_ACCESS = "no-access";
 
   private final AemEndpointView endpointView;
   private final String vpn;
@@ -88,12 +90,37 @@ public class AemManagementClient extends RestClient {
 
       Map<String, Object> attributes = new HashMap<>(properties);
       attributes.put(ATTR_QUEUE_NAME, name);
-      attributes.put(ATTR_PERMISSION, VAL_CONSUME);
-      attributes.put(ATTR_INGRESS_ENABLED, true);
-      attributes.put(ATTR_EGRESS_ENABLED, true);
+      // Configured values (cds.messaging.services.<key>.queue.config) take precedence, so operators
+      // can harden access, e.g. owner=<consumer client-username> plus permission=no-access.
+      // The defaults stay permissive because the consumer's broker client-username is derived from
+      // the OAuth token by the broker and cannot be determined here; a wrong owner would lock the
+      // application out of its own queue.
+      attributes.putIfAbsent(ATTR_PERMISSION, VAL_CONSUME);
+      attributes.putIfAbsent(ATTR_INGRESS_ENABLED, true);
+      attributes.putIfAbsent(ATTR_EGRESS_ENABLED, true);
 
       postRequest(uri(API_QUEUE, this.vpn), attributes);
+
+      if (!isRestrictedToOwner(attributes)) {
+        logger.warn(
+            "Queue '{}' was created with owner '{}' and non-owner permission '{}'. Other clients of"
+                + " message VPN '{}' may access its messages if their ACL profile allows it. Set"
+                + " 'owner' and 'permission: {}' in cds.messaging.services.<key>.queue.config to"
+                + " restrict access.",
+            name,
+            attributes.getOrDefault(ATTR_OWNER, "<none>"),
+            attributes.get(ATTR_PERMISSION),
+            this.vpn,
+            VAL_NO_ACCESS);
+      }
     }
+  }
+
+  private static boolean isRestrictedToOwner(Map<String, Object> attributes) {
+    Object owner = attributes.get(ATTR_OWNER);
+    return owner != null
+        && !owner.toString().isBlank()
+        && VAL_NO_ACCESS.equals(String.valueOf(attributes.get(ATTR_PERMISSION)));
   }
 
   public JsonNode getQueueSubscription(String queue) throws IOException {
