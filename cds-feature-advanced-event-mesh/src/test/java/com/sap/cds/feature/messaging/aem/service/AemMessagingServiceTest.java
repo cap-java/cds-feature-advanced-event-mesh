@@ -116,6 +116,23 @@ class AemMessagingServiceTest {
     }
 
     @Test
+    void createQueue_dmq_inherits_owner_and_permission_of_main_queue() throws IOException {
+        when(managementClient.getQueue("dead")).thenReturn(null);
+        Map<String, Object> properties = Map.of(
+                AemManagementClient.ATTR_DEAD_MSG_QUEUE, "dead",
+                AemManagementClient.ATTR_OWNER, "app-client",
+                AemManagementClient.ATTR_PERMISSION, "no-access",
+                "maxMsgSpoolUsage", 100);
+
+        service.createQueue("main", properties);
+
+        verify(managementClient).createQueue("dead", Map.of(
+                AemManagementClient.ATTR_OWNER, "app-client",
+                AemManagementClient.ATTR_PERMISSION, "no-access"));
+        verify(managementClient).createQueue("main", properties);
+    }
+
+    @Test
     void createQueue_skips_dmq_creation_when_dmq_already_exists() throws IOException {
         var existingNode = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
         when(managementClient.getQueue("dead")).thenReturn(existingNode);
