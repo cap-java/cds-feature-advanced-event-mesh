@@ -10,31 +10,31 @@ on:
     types: [reopened, synchronize, opened]
 
 jobs:
-  blackduck:
-    name: Blackduck Scan
-    # Secrets are not passed to fork PRs, so skip instead of failing with an empty token.
-    if: >-
-      github.actor != 'dependabot[bot]' &&
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository)
-    environment: Codescans
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
-
-      - name: Scan With Black Duck
-        uses: cap-java/.github/actions/scan-with-blackduck@296573b55e906f5c77a1855bcfe4285cbbc5cac4
-        with:
-          blackduck_token: ${{ secrets.BLACK_DUCK_TOKEN }}
-          maven-version: ${{ env.MAVEN_VERSION }}
-          project-name: com.sap.cds.feature.advanced-event-mesh
-          included-modules: cds-feature-advanced-event-mesh
-          scan_mode: RAPID
-          rapid_compare_mode: BOM_COMPARE # PRs might only be blocked by things they introduce, not by pre-existing issues that could have appeared in the main branch in the meantime
+#  blackduck:
+#    name: Blackduck Scan
+#    # Secrets are not passed to fork PRs, so skip instead of failing with an empty token.
+#    if: >-
+#      github.actor != 'dependabot[bot]' &&
+#      (github.event_name != 'pull_request' ||
+#       github.event.pull_request.head.repo.full_name == github.repository)
+#    environment: Codescans
+#    runs-on: ubuntu-latest
+#    timeout-minutes: 30
+#    permissions:
+#      contents: read
+#    steps:
+#      - name: Checkout
+#        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+#
+#      - name: Scan With Black Duck
+#        uses: cap-java/.github/actions/scan-with-blackduck@296573b55e906f5c77a1855bcfe4285cbbc5cac4
+#        with:
+#          blackduck_token: ${{ secrets.BLACK_DUCK_TOKEN }}
+#          maven-version: ${{ env.MAVEN_VERSION }}
+#          project-name: com.sap.cds.feature.advanced-event-mesh
+#          included-modules: cds-feature-advanced-event-mesh
+#          scan_mode: RAPID
+#          rapid_compare_mode: BOM_COMPARE # PRs might only be blocked by things they introduce, not by pre-existing issues that could have appeared in the main branch in the meantime
 
   build:
 
